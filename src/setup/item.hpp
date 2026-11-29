@@ -30,11 +30,28 @@
 #include <iosfwd>
 
 #include "setup/windows.hpp"
+#include "util/enum.hpp"
 
 namespace setup {
 
 struct info;
 struct version;
+
+/*!
+ * Target bitness of a setup entry.
+ *
+ * Before 7.0.0 this was stored as separate 32/64-bit option flags.
+ */
+enum entry_bitness {
+	InstallDefaultBitness,
+	Bits32Bitness,
+	Bits64Bitness,
+	NativeBitness,
+	CurrentProcessBitness,
+};
+
+//! Load a \ref entry_bitness value (7.0.0+)
+entry_bitness load_bitness(std::istream & is);
 
 struct item {
 	
@@ -59,5 +76,7 @@ protected:
 };
 
 } // namespace setup
+
+NAMED_ENUM(setup::entry_bitness)
 
 #endif // INNOEXTRACT_SETUP_ITEM_HPP

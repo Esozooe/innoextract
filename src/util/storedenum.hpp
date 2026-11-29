@@ -236,6 +236,23 @@ public:
 		pos = (pos + 1) % stored_bits;
 	}
 	
+	/*!
+	 * Skip the next possible flags.
+	 *
+	 * Used for sets that reserve unused values as padding so that the stored
+	 * size is padded to a fixed number of bytes.
+	 */
+	void skip(size_t count = 1) {
+		
+		for(size_t i = 0; i < count; i++) {
+			if(pos == 0) {
+				bytes++;
+				buffer = util::load<stored_type>(stream);
+			}
+			pos = (pos + 1) % stored_bits;
+		}
+	}
+	
 	flag_type finalize() const {
 		if(bytes == 3 && pad_bits == 32) {
 			// 3-byte sets are padded to 4 bytes

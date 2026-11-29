@@ -23,8 +23,26 @@
 #include "setup/info.hpp"
 #include "setup/version.hpp"
 #include "util/load.hpp"
+#include "util/storedenum.hpp"
 
 namespace setup {
+
+namespace {
+
+// starting with version 7.0.0
+STORED_ENUM_MAP(stored_bitness, InstallDefaultBitness,
+	InstallDefaultBitness,
+	Bits32Bitness,
+	Bits64Bitness,
+	NativeBitness,
+	CurrentProcessBitness,
+);
+
+} // anonymous namespace
+
+entry_bitness load_bitness(std::istream & is) {
+	return stored_enum<stored_bitness>(is).get();
+}
 
 void item::load_condition_data(std::istream & is, const info & i) {
 	
@@ -59,3 +77,11 @@ void item::load_condition_data(std::istream & is, const info & i) {
 }
 
 } // namespace setup
+
+NAMES(setup::entry_bitness, "Entry Bitness",
+	"install default",
+	"32 bit",
+	"64 bit",
+	"native",
+	"current process",
+)

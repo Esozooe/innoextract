@@ -56,6 +56,20 @@ STORED_ENUM_MAP(stored_setup_style, header::ClassicStyle,
 	header::ModernStyle
 );
 
+// 6.6.0+
+STORED_ENUM_MAP(stored_dark_style, header::LightStyle,
+	header::LightStyle,
+	header::DarkStyle,
+	header::DynamicStyle
+);
+
+// 6.7.0+
+STORED_ENUM_MAP(stored_light_control_styling, header::AllControlsStyled,
+	header::AllControlsStyled,
+	header::AllControlsButButtonsStyled,
+	header::OnlyRequiredControlsStyled
+);
+
 STORED_ENUM_MAP(stored_bool_auto_no_yes, header::Auto,
 	header::Auto,
 	header::No,
@@ -184,7 +198,11 @@ void header::load(std::istream & is, const version & version) {
 	} else {
 		uninstall_icon_name.clear();
 	}
-	is >> util::binary_string(base_filename);
+	if(version < INNO_VERSION(7, 1, 1)) {
+		is >> util::binary_string(base_filename);
+	} else {
+		base_filename.clear();
+	}
 	if(version >= INNO_VERSION(1, 3, 0) && version < INNO_VERSION(5, 2, 5)) {
 		is >> util::ansi_string(license_text);
 		is >> util::ansi_string(info_before);
@@ -266,6 +284,27 @@ void header::load(std::istream & is, const version & version) {
 		is >> util::binary_string(architectures_allowed_expr);
 		is >> util::binary_string(architectures_installed_in_64bit_mode_expr);
 	}
+	if(version >= INNO_VERSION(6, 4, 2)) {
+		is >> util::binary_string(close_applications_filter_excludes);
+	} else {
+		close_applications_filter_excludes.clear();
+	}
+	if(version >= INNO_VERSION(6, 5, 0)) {
+		is >> util::binary_string(seven_zip_library_name);
+	} else {
+		seven_zip_library_name.clear();
+	}
+	if(version >= INNO_VERSION(6, 7, 0)) {
+		is >> util::binary_string(use_previous_app_dir);
+		is >> util::binary_string(use_previous_group);
+		is >> util::binary_string(use_previous_setup_type);
+		is >> util::binary_string(use_previous_tasks);
+		is >> util::binary_string(use_previous_user_info);
+	} else {
+		use_previous_app_dir.clear(), use_previous_group.clear();
+		use_previous_setup_type.clear(), use_previous_tasks.clear();
+		use_previous_user_info.clear();
+	}
 	if(version >= INNO_VERSION(5, 2, 5)) {
 		is >> util::ansi_string(license_text);
 		is >> util::ansi_string(info_before);
@@ -319,6 +358,11 @@ void header::load(std::istream & is, const version & version) {
 	}
 	
 	directory_count = util::load<boost::uint32_t>(is, version.bits());
+	if(version >= INNO_VERSION(6, 5, 0)) {
+		issig_key_count = util::load<boost::uint32_t>(is, version.bits());
+	} else {
+		issig_key_count = 0;
+	}
 	file_count = util::load<boost::uint32_t>(is, version.bits());
 	data_entry_count = util::load<boost::uint32_t>(is, version.bits());
 	icon_count = util::load<boost::uint32_t>(is, version.bits());
@@ -328,6 +372,12 @@ void header::load(std::istream & is, const version & version) {
 	uninstall_delete_entry_count = util::load<boost::uint32_t>(is, version.bits());
 	run_entry_count = util::load<boost::uint32_t>(is, version.bits());
 	uninstall_run_entry_count = util::load<boost::uint32_t>(is, version.bits());
+	
+	if(version >= INNO_VERSION(7, 0, 0)) {
+		compiled_code_version = util::load<boost::uint32_t>(is);
+	} else {
+		compiled_code_version = 0;
+	}
 	
 	boost::int32_t license_size = 0;
 	boost::int32_t info_before_size = 0;
@@ -361,14 +411,23 @@ void header::load(std::istream & is, const version & version) {
 		small_image_back_color = 0;
 	}
 	
-	if(version >= INNO_VERSION(6, 0, 0)) {
+	if(version >= INNO_VERSION(6, 6, 0)) {
+		// The classic wizard style was removed in 6.6.0 and the dark style enum
+		// moved in front of the resize percentages.
+		wizard_style = ModernStyle;
+		wizard_resize_percent_x = util::load<boost::uint32_t>(is);
+		wizard_resize_percent_y = util::load<boost::uint32_t>(is);
+		wizard_dark_style = stored_enum<stored_dark_style>(is).get();
+	} else if(version >= INNO_VERSION(6, 0, 0)) {
 		wizard_style = stored_enum<stored_setup_style>(is).get();
 		wizard_resize_percent_x = util::load<boost::uint32_t>(is);
 		wizard_resize_percent_y = util::load<boost::uint32_t>(is);
+		wizard_dark_style = LightStyle;
 	} else {
 		wizard_style = ClassicStyle;
 		wizard_resize_percent_x = 0;
 		wizard_resize_percent_y = 0;
+		wizard_dark_style = LightStyle;
 	}
 	
 	if(version >= INNO_VERSION(5, 5, 7)) {
@@ -377,8 +436,44 @@ void header::load(std::istream & is, const version & version) {
 		image_alpha_format = AlphaIgnored;
 	}
 	
-	if(version >= INNO_VERSION(6, 4, 0)) {
+	back_color3 = 0;
+	image_back_color_dynamic_dark = 0;
+	small_image_back_color_dynamic_dark = 0;
+	back_color_dynamic_dark = 0;
+	wizard_image_opacity = 255;
+	wizard_back_image_opacity = 255;
+	wizard_light_control_styling = AllControlsStyled;
+	
+	// Wizard colors were dropped in 6.4.0.1 and partially re-added in 6.5.2, with more
+	// colors and styling options following in 6.6.0, 6.6.1 and 6.7.0.
+	if(version >= INNO_VERSION(6, 5, 2)) {
+		image_back_color = util::load<boost::uint32_t>(is);
+		small_image_back_color = util::load<boost::uint32_t>(is);
+	}
+	if(version >= INNO_VERSION(6, 7, 0)) {
+		back_color3 = util::load<boost::uint32_t>(is);
+	}
+	if(version >= INNO_VERSION(6, 6, 0)) {
+		image_back_color_dynamic_dark = util::load<boost::uint32_t>(is);
+		small_image_back_color_dynamic_dark = util::load<boost::uint32_t>(is);
+	}
+	if(version >= INNO_VERSION(6, 7, 0)) {
+		back_color_dynamic_dark = util::load<boost::uint32_t>(is);
+	}
+	if(version >= INNO_VERSION(6, 6, 1)) {
+		wizard_image_opacity = util::load<boost::uint8_t>(is);
+	}
+	if(version >= INNO_VERSION(6, 7, 0)) {
+		wizard_back_image_opacity = util::load<boost::uint8_t>(is);
+		wizard_light_control_styling = stored_enum<stored_light_control_styling>(is).get();
+	}
+	
+	if(version >= INNO_VERSION(6, 4, 0) && version < INNO_VERSION(6, 5, 0)) {
 		is.read(password.sha256, 4);
+		password.type = crypto::PBKDF2_SHA256_XChaCha20;
+	} else if(version >= INNO_VERSION(6, 5, 0)) {
+		// Loaded from the separate encryption header, see setup::info
+		password.crc32 = 0;
 		password.type = crypto::PBKDF2_SHA256_XChaCha20;
 	} else if(version >= INNO_VERSION(5, 3, 9)) {
 		is.read(password.sha1, std::streamsize(sizeof(password.sha1)));
@@ -390,9 +485,11 @@ void header::load(std::istream & is, const version & version) {
 		password.crc32 = util::load<boost::uint32_t>(is);
 		password.type = crypto::CRC32;
 	}
-	if(version >= INNO_VERSION(6, 4, 0)) {
+	if(version >= INNO_VERSION(6, 4, 0) && version < INNO_VERSION(6, 5, 0)) {
 		password_salt.resize(44); // PBKDF2 salt + iteration count + ChaCha2 base nonce
 		is.read(&password_salt[0], std::streamsize(password_salt.length()));
+	} else if(version >= INNO_VERSION(6, 5, 0)) {
+		password_salt.clear(); // see setup::info
 	} else if(version >= INNO_VERSION(4, 2, 2)) {
 		password_salt.resize(8);
 		is.read(&password_salt[0], std::streamsize(password_salt.length()));
@@ -570,6 +667,61 @@ header::flags header::load_flags(std::istream & is, const version & version) {
 	
 	stored_flag_reader<flags> flagreader(is, version.bits());
 	
+	if(version >= INNO_VERSION(6, 7, 0)) {
+		
+		/*
+		 * 6.7.0 removed the UsePrevious*, WizardResizable and WizardLightButtonsUnstyled
+		 * flags (the "use previous" settings are now stored as strings in the header)
+		 * and added the RedirectionGuard and WizardBevelsHidden flags.
+		 */
+		flagreader.add(DisableStartupPrompt);
+		flagreader.add(CreateAppDir);
+		flagreader.add(AllowNoIcons);
+		flagreader.add(AlwaysRestart);
+		flagreader.add(AlwaysUsePersonalGroup);
+		flagreader.add(EnableDirDoesntExistWarning);
+		flagreader.add(Password);
+		flagreader.add(AllowRootDirectory);
+		flagreader.add(DisableFinishedPage);
+		flagreader.add(UpdateUninstallLogAppName);
+		flagreader.add(DisableReadyMemo);
+		flagreader.add(AlwaysShowComponentsList);
+		flagreader.add(FlatComponentsList);
+		flagreader.add(ShowComponentSizes);
+		flagreader.add(DisableReadyPage);
+		flagreader.add(AlwaysShowDirOnReadyPage);
+		flagreader.add(AlwaysShowGroupOnReadyPage);
+		flagreader.add(AllowUNCPath);
+		flagreader.add(UserInfoPage);
+		flagreader.add(UninstallRestartComputer);
+		flagreader.add(RestartIfNeededByRun);
+		flagreader.add(ShowTasksTreeLines);
+		flagreader.add(AllowCancelDuringInstall);
+		flagreader.add(WizardImageStretch);
+		flagreader.add(AppendDefaultDirName);
+		flagreader.add(AppendDefaultGroupName);
+		flagreader.add(SetupLogging);
+		flagreader.add(SignedUninstaller);
+		flagreader.add(UsePreviousLanguage);
+		flagreader.add(DisableWelcomePage);
+		flagreader.add(CloseApplications);
+		flagreader.add(RestartApplications);
+		flagreader.add(AllowNetworkDrive);
+		flagreader.add(ForceCloseApplications);
+		flagreader.add(AppNameHasConsts);
+		flagreader.add(UsePreviousPrivileges);
+		flagreader.add(UninstallLogging);
+		flagreader.add(WizardModern);
+		flagreader.add(WizardBorderStyled);
+		flagreader.add(WizardKeepAspectRatio);
+		flagreader.add(RedirectionGuard);
+		flagreader.add(WizardBevelsHidden);
+		// shUnusedPadding = 56: the stored set is always padded to 8 bytes
+		flagreader.skip(15);
+		
+		return flagreader.finalize();
+	}
+	
 	flagreader.add(DisableStartupPrompt);
 	if(version < INNO_VERSION(5, 3, 10)) {
 		flagreader.add(Uninstallable);
@@ -690,7 +842,7 @@ header::flags header::load_flags(std::istream & is, const version & version) {
 		flagreader.add(AppendDefaultDirName);
 		flagreader.add(AppendDefaultGroupName);
 	}
-	if(version >= INNO_VERSION(4, 2, 2)) {
+	if(version >= INNO_VERSION(4, 2, 2) && version < INNO_VERSION(6, 5, 0)) {
 		flagreader.add(EncryptionUsed);
 	}
 	if(version >= INNO_VERSION(5, 0, 4) && version < INNO_VERSION(5, 6, 1)) {
@@ -729,6 +881,12 @@ header::flags header::load_flags(std::istream & is, const version & version) {
 	if(version >= INNO_VERSION(6, 3, 0)) {
 		flagreader.add(UninstallLogging);
 	}
+	if(version >= INNO_VERSION(6, 6, 0)) {
+		flagreader.add(WizardModern);
+		flagreader.add(WizardBorderStyled);
+		flagreader.add(WizardKeepAspectRatio);
+		flagreader.add(WizardLightButtonsUnstyled);
+	}
 	
 	return flagreader.finalize();
 }
@@ -765,6 +923,13 @@ void header::decode(util::codepage_id codepage) {
 	util::to_utf8(setup_mutex, codepage, &lead_bytes);
 	util::to_utf8(changes_environment, codepage);
 	util::to_utf8(changes_associations, codepage);
+	util::to_utf8(close_applications_filter_excludes, codepage);
+	util::to_utf8(seven_zip_library_name, codepage, &lead_bytes);
+	util::to_utf8(use_previous_app_dir, codepage, &lead_bytes);
+	util::to_utf8(use_previous_group, codepage);
+	util::to_utf8(use_previous_setup_type, codepage);
+	util::to_utf8(use_previous_tasks, codepage);
+	util::to_utf8(use_previous_user_info, codepage);
 	
 }
 
@@ -823,6 +988,12 @@ NAMES(setup::header::flags, "Setup Option",
 	"use_previous_privileges",
 	"wizard_resizable",
 	"uninstall_logging",
+	"wizard_modern",
+	"wizard_border_styled",
+	"wizard_keep_aspect_ratio",
+	"wizard_light_buttons_unstyled",
+	"redirection_guard",
+	"wizard_bevels_hidden",
 	"uninstallable",
 	"disable dir page",
 	"disable program group page",
@@ -873,6 +1044,18 @@ NAMES(setup::header::log_mode, "Uninstall Log Mode",
 NAMES(setup::header::style, "Style",
 	"classic",
 	"modern",
+)
+
+NAMES(setup::header::dark_style, "Wizard Dark Style",
+	"light",
+	"dark",
+	"dynamic",
+)
+
+NAMES(setup::header::light_control_styling, "Wizard Light Control Styling",
+	"all",
+	"all but buttons",
+	"only required",
 )
 
 NAMES(setup::header::auto_bool, "Auto Boolean",

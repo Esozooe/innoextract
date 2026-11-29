@@ -77,6 +77,8 @@ struct file_entry : public item {
 		SetNtfsCompression,
 		UnsetNtfsCompression,
 		GacInstall,
+		Download,
+		ExtractArchive,
 		
 		// obsolete options:
 		IsReadmeFile
@@ -88,6 +90,12 @@ struct file_entry : public item {
 		RegSvrExe,
 	};
 	
+	enum file_verification_type {
+		NoVerification,
+		HashVerification,
+		SignatureVerification,
+	};
+	
 	enum file_attributes {
 		ReadOnly = 0x1
 	};
@@ -97,11 +105,23 @@ struct file_entry : public item {
 	std::string install_font_name;
 	std::string strong_assembly_name;
 	
+	std::string excludes;
+	std::string download_source;
+	std::string download_username;
+	std::string download_password;
+	std::string extract_archive_password;
+	
+	file_verification_type verification_type;
+	std::string verification_keys;   //!< Signature keys allowed for \ref SignatureVerification
+	std::string verification_hash;   //!< SHA-256 digest used for \ref HashVerification
+	
 	boost::uint32_t location; //!< index into the data entry list
 	boost::uint32_t attributes;
 	boost::uint64_t external_size;
 	
 	boost::int16_t permission; //!< index into the permission entry list
+	
+	entry_bitness bitness_value;
 	
 	flags options;
 	
@@ -121,5 +141,6 @@ struct file_entry : public item {
 
 NAMED_FLAGS(setup::file_entry::flags)
 NAMED_ENUM(setup::file_entry::file_type)
+NAMED_ENUM(setup::file_entry::file_verification_type)
 
 #endif // INNOEXTRACT_SETUP_FILE_HPP

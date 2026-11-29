@@ -56,6 +56,13 @@ STORED_ENUM_MAP(stored_file_type_1, file_entry::UserFile,
 	file_entry::RegSvrExe,
 );
 
+// starting with version 6.5.0
+STORED_ENUM_MAP(stored_verification_type, file_entry::NoVerification,
+	file_entry::NoVerification,
+	file_entry::HashVerification,
+	file_entry::SignatureVerification,
+);
+
 } // anonymous namespace
 
 } // namespace setup
@@ -92,6 +99,27 @@ void file_entry::load(std::istream & is, const info & i) {
 	
 	load_condition_data(is, i);
 	
+	if(i.version >= INNO_VERSION(6, 5, 0)) {
+		is >> util::encoded_string(excludes, i.codepage, i.header.lead_bytes);
+		is >> util::encoded_string(download_source, i.codepage);
+		is >> util::encoded_string(download_username, i.codepage);
+		is >> util::encoded_string(download_password, i.codepage);
+		is >> util::encoded_string(extract_archive_password, i.codepage);
+	} else {
+		excludes.clear(), download_source.clear(), download_username.clear();
+		download_password.clear(), extract_archive_password.clear();
+	}
+	
+	if(i.version >= INNO_VERSION(6, 5, 0)) {
+		is >> util::binary_string(verification_keys);
+		verification_hash.resize(32);
+		is.read(&verification_hash[0], 32);
+		verification_type = stored_enum<stored_verification_type>(is).get();
+	} else {
+		verification_keys.clear(), verification_hash.clear();
+		verification_type = NoVerification;
+	}
+	
 	load_version_data(is, i.version);
 	
 	location = util::load<boost::uint32_t>(is, i.version.bits());
@@ -113,6 +141,12 @@ void file_entry::load(std::istream & is, const info & i) {
 		permission = util::load<boost::int16_t>(is);
 	} else {
 		permission = boost::int16_t(-1);
+	}
+	
+	if(i.version >= INNO_VERSION(7, 0, 0)) {
+		bitness_value = load_bitness(is);
+	} else {
+		bitness_value = InstallDefaultBitness;
 	}
 	
 	stored_flag_reader<flags> flagreader(is, i.version.bits());
@@ -177,7 +211,7 @@ void file_entry::load(std::istream & is, const info & i) {
 	if(i.version >= INNO_VERSION(5, 1, 0)) {
 		flagreader.add(CreateAllSubDirs);
 	}
-	if(i.version >= INNO_VERSION(5, 1, 2)) {
+	if(i.version >= INNO_VERSION(5, 1, 2) && i.version < INNO_VERSION(7, 0, 0)) {
 		flagreader.add(Bits32);
 		flagreader.add(Bits64);
 	}
@@ -188,6 +222,14 @@ void file_entry::load(std::istream & is, const info & i) {
 	}
 	if(i.version >= INNO_VERSION(5, 2, 5)) {
 		flagreader.add(GacInstall);
+	}
+	if(i.version >= INNO_VERSION(6, 5, 0)) {
+		flagreader.add(Download);
+		flagreader.add(ExtractArchive);
+	}
+	if(i.version >= INNO_VERSION(6, 7, 0)) {
+		// foUnusedPadding = 56: the stored set is always padded to 8 bytes
+		flagreader.skip(i.version >= INNO_VERSION(7, 0, 0) ? 25 : 23);
 	}
 	
 	options |= flagreader.finalize();
@@ -239,6 +281,8 @@ NAMES(setup::file_entry::flags, "File Option",
 	"set ntfs compression",
 	"unset ntfs compression",
 	"gac install",
+	"download",
+	"extract archive",
 	"readme",
 )
 
@@ -246,4 +290,10 @@ NAMES(setup::file_entry::file_type, "File Entry Type",
 	"user file",
 	"uninstaller exe",
 	"reg server exe",
+)
+
+NAMES(setup::file_entry::file_verification_type, "File Verification Type",
+	"none",
+	"hash",
+	"signature",
 )

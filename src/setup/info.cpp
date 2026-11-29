@@ -21,11 +21,13 @@
 #include "setup/info.hpp"
 
 #include <cassert>
+#include <cstring>
 #include <istream>
 #include <sstream>
 
 #include <boost/foreach.hpp>
 
+#include "crypto/crc32.hpp"
 #include "crypto/hasher.hpp"
 #include "crypto/pbkdf2.hpp"
 #include "crypto/sha256.hpp"
@@ -77,25 +79,39 @@ namespace {
 void load_wizard_images(std::istream & is, const setup::version & version,
                         std::vector<std::string> & images, info::entry_types entries) {
 	
-	size_t count = 1;
+	boost::int32_t count = 1;
 	if(version >= INNO_VERSION(5, 6, 0)) {
-		count = util::load<boost::uint32_t>(is);
+		count = util::load<boost::int32_t>(is);
+	}
+	
+	if(count < 0) {
+		// 6.6.0+: -1 means these images are identical to the previous variant
+		images.clear();
+		return;
 	}
 	
 	if(entries & (info::WizardImages | info::NoSkip)) {
-		images.resize(count);
-		for(size_t i = 0; i < count; i++) {
+		images.resize(size_t(count));
+		for(size_t i = 0; i < size_t(count); i++) {
 			is >> util::binary_string(images[i]);
 		}
 		if(version < INNO_VERSION(5, 6, 0) && images[0].empty()) {
 			images.clear();
 		}
 	} else {
-		for(size_t i = 0; i < count; i++) {
+		for(size_t i = 0; i < size_t(count); i++) {
 			util::binary_string::skip(is);
 		}
 	}
 	
+}
+
+//! Skip a wizard image list that is not needed for extracting the setup data.
+void skip_wizard_images(std::istream & is) {
+	boost::int32_t count = util::load<boost::int32_t>(is);
+	for(boost::int32_t i = 0; i < count; i++) {
+		util::binary_string::skip(is);
+	}
 }
 
 void load_wizard_and_decompressor(std::istream & is, const setup::version & version,
@@ -111,10 +127,31 @@ void load_wizard_and_decompressor(std::istream & is, const setup::version & vers
 		load_wizard_images(is, version, info.wizard_images_small, entries);
 	}
 	
+	// 6.7.0+ stores a custom wizard background image after the small images
+	if(version >= INNO_VERSION(6, 7, 0)) {
+		skip_wizard_images(is);
+	}
+	
+	// 6.6.0+ stores dark mode variants of the wizard images
+	if(version >= INNO_VERSION(6, 6, 0)) {
+		skip_wizard_images(is);
+		skip_wizard_images(is);
+	}
+	
+	if(version >= INNO_VERSION(6, 7, 0)) {
+		skip_wizard_images(is); // dark mode variant of the background image
+	}
+	
 	info.decompressor_dll.clear();
-	if(header.compression == stream::BZip2
-	   || (header.compression == stream::LZMA1 && version == INNO_VERSION(4, 1, 5))
-	   || (header.compression == stream::Zlib && version >= INNO_VERSION(4, 2, 6))) {
+	bool has_decompressor;
+	if(version >= INNO_VERSION(6, 5, 0)) {
+		has_decompressor = (header.compression == stream::Zlib || header.compression == stream::BZip2);
+	} else {
+		has_decompressor = (header.compression == stream::BZip2
+		                    || (header.compression == stream::LZMA1 && version == INNO_VERSION(4, 1, 5))
+		                    || (header.compression == stream::Zlib && version >= INNO_VERSION(4, 2, 6)));
+	}
+	if(has_decompressor) {
 		if(entries & (info::DecompressorDll | info::NoSkip)) {
 			is >> util::binary_string(info.decompressor_dll);
 		} else {
@@ -133,6 +170,11 @@ void load_wizard_and_decompressor(std::istream & is, const setup::version & vers
 		}
 	}
 	
+	// 6.5.0+: the 7-Zip library is embedded if the script uses it
+	if(version >= INNO_VERSION(6, 5, 0) && !header.seven_zip_library_name.empty()) {
+		util::binary_string::skip(is);
+	}
+	
 }
 
 void check_is_end(stream::block_reader::pointer & is, const char * what) {
@@ -142,6 +184,76 @@ void check_is_end(stream::block_reader::pointer & is, const char * what) {
 		throw std::ios_base::failure(what);
 	}
 }
+
+/*!
+ * Encryption settings stored directly after the setup data version in 6.5.0+.
+ *
+ * For older versions these values were part of the (compressed) main header,
+ * which also stored the number of bits used for the encryption flags.
+ */
+struct stored_encryption_header {
+	
+	enum encryption_use {
+		NoEncryption,
+		FileEncryption,
+		FullEncryption
+	};
+	
+	boost::uint8_t use;
+	
+	std::string salt;      //!< PBKDF2 salt + iteration count + XChaCha20 base nonce
+	crypto::checksum password;
+	
+	stored_encryption_header() : use(NoEncryption) {
+		password.crc32 = 0;
+		password.type = crypto::PBKDF2_SHA256_XChaCha20;
+	}
+	
+	void load(std::istream & is) {
+		
+		boost::uint32_t expected_checksum = util::load<boost::uint32_t>(is);
+		
+		// 1 byte usage + 16 byte KDF salt + 4 byte iteration count
+		// + 24 byte base nonce + 4 byte password test
+		char data[1 + 16 + 4 + 24 + 4];
+		
+		is.read(data, std::streamsize(sizeof(data)));
+		if(is.gcount() != std::streamsize(sizeof(data))) {
+			throw std::ios_base::failure("unexpected end of encryption header");
+		}
+		
+		crypto::crc32 checksum;
+		checksum.init();
+		checksum.update(data, sizeof(data));
+		if(checksum.finalize() != expected_checksum) {
+			log_warning << "Invalid encryption header checksum";
+		}
+		
+		use = boost::uint8_t(data[0]);
+		if(use > FullEncryption) {
+			log_warning << "Unexpected encryption mode: " << int(use);
+			use = NoEncryption;
+		}
+		
+		salt.assign(data + 1, 16 + 4 + 24);
+		
+		password.crc32 = 0;
+		std::memcpy(password.check, data + 1 + 16 + 4 + 24, sizeof(password.check));
+		password.type = crypto::PBKDF2_SHA256_XChaCha20;
+	}
+	
+	void apply(setup::header & header) const {
+		
+		header.password = password;
+		header.password_salt = salt;
+		
+		if(use == FileEncryption) {
+			header.options |= setup::header::EncryptionUsed;
+		}
+		
+	}
+	
+};
 
 } // anonymous namespace
 
@@ -153,10 +265,24 @@ void info::try_load(std::istream & is, entry_types entries, util::codepage_id fo
 		entries |= Languages;
 	}
 	
+	stored_encryption_header encryption;
+	if(version >= INNO_VERSION(6, 5, 0)) {
+		debug("loading encryption header");
+		encryption.load(is);
+	}
+	
 	stream::block_reader::pointer reader = stream::block_reader::get(is, version);
 	
 	debug("loading main header");
 	header.load(*reader, version);
+	
+	if(version >= INNO_VERSION(6, 5, 0)) {
+		if(encryption.use == stored_encryption_header::FullEncryption) {
+			throw std::ios_base::failure("the full encryption mode of Inno Setup 6.5.0+ is "
+			                             "not supported");
+		}
+		encryption.apply(header);
+	}
 	
 	debug("loading languages");
 	load_entries(*reader, entries, header.language_count, languages, Languages);
@@ -204,6 +330,13 @@ void info::try_load(std::istream & is, entry_types entries, util::codepage_id fo
 	load_entries(*reader, entries, header.task_count, tasks, Tasks);
 	debug("loading directories");
 	load_entries(*reader, entries, header.directory_count, directories, Directories);
+	debug("skipping signature key entries");
+	for(size_t i = 0; i < header.issig_key_count; i++) {
+		// PublicX, PublicY, RuntimeID
+		util::binary_string::skip(*reader);
+		util::binary_string::skip(*reader);
+		util::binary_string::skip(*reader);
+	}
 	debug("loading files");
 	load_entries(*reader, entries, header.file_count, files, Files);
 	debug("loading icons");

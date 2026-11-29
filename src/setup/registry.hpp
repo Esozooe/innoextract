@@ -88,6 +88,8 @@ struct registry_entry : public item {
 	
 	value_type type;
 	
+	entry_bitness bitness_value;
+	
 	flags options;
 	
 	void load(std::istream & is, const info & i);

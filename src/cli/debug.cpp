@@ -245,12 +245,21 @@ static void print_entry(const setup::info & info, size_t i,
 	std::cout << if_not_empty("  Source", entry.source);
 	std::cout << if_not_empty("  Install font name", entry.install_font_name);
 	std::cout << if_not_empty("  Strong assembly name", entry.strong_assembly_name);
+	std::cout << if_not_empty("  Excludes", entry.excludes);
+	std::cout << if_not_empty("  Download source", entry.download_source);
+	std::cout << if_not_empty("  Download user name", entry.download_username);
+	std::cout << if_not_empty("  Download password", entry.download_password);
+	std::cout << if_not_empty("  Extract archive password", entry.extract_archive_password);
 	
 	print(std::cout, entry, info.header);
 	
 	std::cout << if_not_zero("  Attributes", entry.attributes);
 	std::cout << if_not_zero("  Size", entry.external_size);
 	std::cout << if_not_equal("  Permission entry", entry.permission, boost::int16_t(-1));
+	std::cout << if_not_equal("  Bitness", entry.bitness_value,
+	                          setup::InstallDefaultBitness);
+	std::cout << if_not_equal("  Verification", entry.verification_type,
+	                          setup::file_entry::NoVerification);
 	std::cout << if_not_zero("  Options", entry.options);
 	std::cout << if_not_equal("  Type", entry.type, setup::file_entry::UserFile);
 }
@@ -321,6 +330,8 @@ static void print_entry(const setup::info & info, size_t i,
 		std::cout << "  Permissions: " << entry.permissions.length() << " bytes";
 	}
 	std::cout << if_not_equal("  Permission entry", entry.permission, -1);
+	std::cout << if_not_equal("  Bitness", entry.bitness_value,
+	                          setup::InstallDefaultBitness);
 	std::cout << if_not_zero("  Options", entry.options);
 }
 
@@ -352,6 +363,8 @@ static void print_entry(const setup::info & info, size_t i,
 	
 	std::cout << if_not_equal("  Show command", entry.show_command, 1);
 	std::cout << if_not_equal("  Wait", entry.wait, setup::run_entry::WaitUntilTerminated);
+	std::cout << if_not_equal("  Bitness", entry.bitness_value,
+	                          setup::InstallDefaultBitness);
 	std::cout << if_not_zero("  Options", entry.options);
 }
 
@@ -445,6 +458,14 @@ static void print_header(const setup::header & header) {
 	std::cout << if_not_empty("Info after text", header.info_after);
 	std::cout << if_not_empty("Uninstaller signature", header.uninstaller_signature);
 	std::cout << if_not_empty("Compiled code", header.compiled_code);
+	std::cout << if_not_empty("Close applications filter excludes",
+	                         header.close_applications_filter_excludes);
+	std::cout << if_not_empty("7-Zip library", header.seven_zip_library_name);
+	std::cout << if_not_empty("Use previous app dir", header.use_previous_app_dir);
+	std::cout << if_not_empty("Use previous group", header.use_previous_group);
+	std::cout << if_not_empty("Use previous setup type", header.use_previous_setup_type);
+	std::cout << if_not_empty("Use previous tasks", header.use_previous_tasks);
+	std::cout << if_not_empty("Use previous user info", header.use_previous_user_info);
 	
 	std::cout << if_not_zero("Lead bytes", header.lead_bytes);
 	
@@ -455,6 +476,7 @@ static void print_header(const setup::header & header) {
 	std::cout << if_not_zero("Component entries", header.component_count);
 	std::cout << if_not_zero("Task entries", header.task_count);
 	std::cout << if_not_zero("Dir entries", header.directory_count);
+	std::cout << if_not_zero("Signature key entries", header.issig_key_count);
 	std::cout << if_not_zero("File entries", header.file_count);
 	std::cout << if_not_zero("File location entries", header.data_entry_count);
 	std::cout << if_not_zero("Icon entries", header.icon_count);
@@ -476,7 +498,24 @@ static void print_header(const setup::header & header) {
 	std::cout << if_not_zero("Wizard image back color", header.image_back_color);
 	std::cout << if_not_zero("Wizard small image back color",
 	                         header.small_image_back_color);
+	std::cout << if_not_zero("Wizard back color", header.back_color3);
+	std::cout << if_not_zero("Wizard image back color (dark)",
+	                         header.image_back_color_dynamic_dark);
+	std::cout << if_not_zero("Wizard small image back color (dark)",
+	                         header.small_image_back_color_dynamic_dark);
+	std::cout << if_not_zero("Wizard back color (dark)", header.back_color_dynamic_dark);
 	std::cout << std::dec;
+	
+	std::cout << if_not_equal("Wizard style", header.wizard_style, setup::header::ModernStyle);
+	std::cout << if_not_equal("Wizard dark style", header.wizard_dark_style,
+	                          setup::header::LightStyle);
+	std::cout << if_not_equal("Wizard light control styling",
+	                          header.wizard_light_control_styling,
+	                          setup::header::AllControlsStyled);
+	std::cout << if_not_equal("Wizard image opacity", int(header.wizard_image_opacity), 255);
+	std::cout << if_not_equal("Wizard back image opacity",
+	                          int(header.wizard_back_image_opacity), 255);
+	std::cout << if_not_zero("Compiled code version", header.compiled_code_version);
 	
 	if(header.options & (setup::header::Password | setup::header::EncryptionUsed)) {
 		std::cout << "Password hash: " << color::cyan << header.password << color::reset << '\n';
@@ -652,7 +691,7 @@ static void dump_headers(std::istream & is, const setup::version & version, cons
 void dump_headers(std::istream & is, const loader::offsets & offsets, const extract_options & o) {
 	
 	setup::version version;
-	is.seekg(offsets.header_offset);
+	is.seekg(std::streamoff(offsets.header_offset));
 	version.load(is);
 	
 	dump_headers(is, version, o, 0);
