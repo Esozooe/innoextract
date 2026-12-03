@@ -32,7 +32,7 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
-          build-essential cmake libboost-all-dev liblzma-dev
+          build-essential cmake libboost-all-dev liblzma-dev libbz2-dev zlib1g-dev
 
     - name: Configure
       run: >
@@ -125,6 +125,7 @@ jobs:
         -DCMAKE_BUILD_TYPE=${{ env.CMAKE_BUILD_TYPE }}
         -DBUILD_TESTS=ON
         -DUSE_STATIC_LIBS=ON
+        -DUSE_LTO=OFF
 
     - name: Build
       run: cmake --build build
@@ -135,10 +136,19 @@ jobs:
     - name: Smoke test
       run: ./build/innoextract.exe --version
 
+    # libbz2 and liblzma are only available as import libraries here, so ship
+    # the matching DLLs next to the executable.
+    - name: Collect runtime DLLs
+      run: |
+        mkdir -p dist
+        cp build/innoextract.exe dist/
+        ldd build/innoextract.exe | grep -i 'ucrt64' | awk '{print $3}' | xargs -r cp -t dist/
+        ls -l dist
+
     - uses: actions/upload-artifact@v4
       with:
         name: innoextract-windows-x86_64
-        path: build/innoextract.exe
+        path: dist
         if-no-files-found: error
 
   release:
