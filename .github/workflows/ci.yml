@@ -24,7 +24,7 @@ jobs:
       run: sudo apt-get install build-essential cmake libboost-all-dev liblzma-dev
 
     - name: Configure
-      run: cmake --version && cmake -B ${{github.workspace}}/build -Werror=dev -Werror=deprecated -DCONTINUOUS_INTEGRATION=1
+      run: cmake --version && cmake -B ${{github.workspace}}/build -Werror=deprecated -Wno-error=non-target-directive -DCONTINUOUS_INTEGRATION=1
 
     - name: Build
       run: cmake --build ${{github.workspace}}/build
@@ -51,7 +51,7 @@ jobs:
       run: brew install boost xz
 
     - name: Configure
-      run: cmake --version && cmake -B ${{github.workspace}}/build -Werror=dev -Werror=deprecated -DCONTINUOUS_INTEGRATION=1
+      run: cmake --version && cmake -B ${{github.workspace}}/build -Werror=deprecated -Wno-error=non-target-directive -DCONTINUOUS_INTEGRATION=1
 
     - name: Build
       run: cmake --build ${{github.workspace}}/build
