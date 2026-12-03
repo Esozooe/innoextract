@@ -1,8 +1,4 @@
-cmake_minimum_required(VERSION 2.8...3.31)
-
-if(CMAKE_VERSION VERSION_LESS 3.12)
-	cmake_policy(VERSION ${CMAKE_VERSION})
-endif()
+cmake_minimum_required(VERSION 3.13...3.31)
 
 if(DEFINED CMAKE_POLICY_DEFAULT_CMP0167 AND POLICY CMP0167)
 	cmake_policy(SET CMP0167 ${CMAKE_POLICY_DEFAULT_CMP0167})
