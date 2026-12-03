@@ -53,14 +53,16 @@ Windows (MSYS2, UCRT64 environment):
 
 ## Prebuilt binaries
 
-Every push is built for Linux (x86_64), macOS and Windows (x86_64) by
+Every push is built for Linux (x86_64) and Windows (x86_64) by
 [GitHub Actions](https://github.com/Esozooe/innoextract/actions/workflows/build.yml).
 The binaries are attached to each workflow run as artifacts, and pushing a `v*`
 tag additionally publishes them as a GitHub release.
 
-The Linux and Windows builds are statically linked and have no runtime
-dependencies. The macOS build is linked against Homebrew's boost and liblzma,
-so those need to be installed to run it.
+The Linux build is statically linked and has no runtime dependencies. The
+Windows archive ships the required DLLs next to the executable.
+
+macOS is not built by CI - use the dependencies listed above and build it
+locally.
 
 ## Compile and install
 

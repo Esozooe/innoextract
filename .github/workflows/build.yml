@@ -56,44 +56,6 @@ jobs:
         path: build/innoextract
         if-no-files-found: error
 
-  macos:
-    name: macOS
-    runs-on: macos-latest
-    timeout-minutes: 40
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Install dependencies
-      env:
-        HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-        HOMEBREW_NO_AUTO_UPDATE: 1
-      run: brew install boost xz
-
-    - name: Configure
-      run: >
-        cmake -B build
-        -DCMAKE_BUILD_TYPE=${{ env.CMAKE_BUILD_TYPE }}
-        -DBUILD_TESTS=ON
-        -DCMAKE_PREFIX_PATH=$(brew --prefix)
-
-    - name: Build
-      run: cmake --build build --parallel $(sysctl -n hw.ncpu)
-
-    - name: Test
-      run: ctest --test-dir build --output-on-failure
-
-    - name: Smoke test
-      run: ./build/innoextract --version
-
-    # Statically linking libc++ is not supported on macOS, so this binary
-    # still needs boost and liblzma from Homebrew at run time.
-    - uses: actions/upload-artifact@v7
-      with:
-        name: innoextract-macos
-        path: build/innoextract
-        if-no-files-found: error
-
   windows:
     name: Windows x86_64
     runs-on: windows-latest
@@ -154,7 +116,7 @@ jobs:
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ linux, macos, windows ]
+    needs: [ linux, windows ]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
