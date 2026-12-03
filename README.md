@@ -1,6 +1,8 @@
 
 # innoextract - A tool to unpack installers created by Inno Setup
 
+[![Build](https://github.com/Esozooe/innoextract/actions/workflows/build.yml/badge.svg)](https://github.com/Esozooe/innoextract/actions/workflows/build.yml)
+
 [Inno Setup](https://jrsoftware.org/isinfo.php) is a tool to create installers for Microsoft Windows applications. innoextract allows to extract such installers under non-Windows systems without running the actual installer using wine. innoextract currently supports installers created by Inno Setup 1.2.10 to 7.1.1.
 
 In addition to standard Inno Setup installers, innoextract also supports some modified Inno Setup variants including Martijn Laan's My Inno Setup Extensions 1.3.10 to 3.0.6.1 as well as GOG.com's Inno Setup-based game installers. innoextract is able to unpack Wadjet Eye Games installers (to play with AGS), Arx Fatalis patches (for use with Arx Libertatis) as well as various other Inno Setup executables.
@@ -17,21 +19,57 @@ Author: [Daniel Scharrer](https://constexpr.org/)
 
 ## Dependencies
 
-* **[Boost](https://www.boost.org/) 1.37** or newer
-* **liblzma** from [xz-utils](https://tukaani.org/xz/) *(optional)*
+* **[Boost](https://www.boost.org/) 1.48** or newer
+* **[CMake](https://cmake.org/) 3.13** or newer
+* A compiler with **C++17** support (GCC 7+, Clang 5+, MSVC 2017+)
+* **liblzma** from [xz-utils](https://tukaani.org/xz/) *(recommended)*
 * **iconv** (*optional*, either as part of the system libc, as is the case with [glibc](https://www.gnu.org/software/libc/) and [uClibc](https://uclibc.org/), or as a separate [libiconv](https://www.gnu.org/software/libiconv/))
 
 For Boost you will need the headers as well as the `iostreams`, `filesystem`, `date_time`, `system` and `program_options` libraries. Older Boost version may work but are not actively supported. The boost `iostreams` library needs to be build with zlib and bzip2 support.
 
 While innoextract can be built without liblzma by manually setting `-DUSE_LZMA=OFF`, it is highly recommended and you won't be able to extract most installers created by newer Inno Setup versions without it.
 
-To build innoextract you will also need **[CMake](https://cmake.org/) 2.8** and a working C++ compiler, as well as the development headers for liblzma and boost.
+To build innoextract you will also need the development headers for liblzma and boost.
 
 See the Website for [operating system-specific instructions](https://constexpr.org/innoextract/install).
+
+### Installing the dependencies
+
+Debian / Ubuntu:
+
+    # apt install build-essential cmake libboost-all-dev liblzma-dev
+
+Fedora:
+
+    # dnf install gcc-c++ cmake boost-devel xz-devel
+
+macOS (Homebrew):
+
+    $ brew install cmake boost xz
+
+Windows (MSYS2, UCRT64 environment):
+
+    $ pacman -S --needed base-devel mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,boost,xz}
+
+## Prebuilt binaries
+
+Every push is built for Linux (x86_64), macOS (arm64) and Windows (x86_64) by
+[GitHub Actions](https://github.com/Esozooe/innoextract/actions/workflows/build.yml).
+The binaries are attached to each workflow run as artifacts, and pushing a `v*`
+tag additionally publishes them as a GitHub release.
+
+The Linux and Windows builds are statically linked and have no runtime
+dependencies. The macOS build is linked against Homebrew's boost and liblzma,
+so those need to be installed to run it.
 
 ## Compile and install
 
 To compile innoextract, run:
+
+    $ cmake -B build
+    $ cmake --build build
+
+Or, using the older style:
 
     $ mkdir -p build && cd build
     $ cmake ..
@@ -39,9 +77,9 @@ To compile innoextract, run:
 
 To install the binaries system-wide, run as root:
 
-    # make install
+    # cmake --install build
 
-The default build settings are tuned for users - if you plan to make changes to Arx Libertatis you should append the `-DDEVELOPER=1` option to the `cmake` command to enable debug output and fast incremental builds.
+The default build settings are tuned for users - if you plan to make changes to innoextract you should append the `-DDEVELOPER=1` option to the `cmake` command to enable debug output and fast incremental builds.
 
 ### Build options:
 
@@ -116,7 +154,7 @@ Documentation is also available as a man page:
 
 * Names for data slice/disk files in multi-file installers must follow the standard naming scheme.
 
-A perhaps more complete, but Windows-only, tool to extract Inno Setup files is [innounp](http://innounp.sourceforge.net/).
+A perhaps more complete, but Windows-only, tool to extract Inno Setup files is [innounp](http://innounp.sourceforge.net/). The maintained [InnoUnpacker/innounp-2](https://github.com/jrathlev/InnoUnpacker-Windows-GUI/tree/master/innounp-2) fork supports installers up to Inno Setup 7.1.1 - support for Inno Setup 6.4.1 and newer in innoextract was ported from it and cross-checked against the [official Inno Setup sources](https://github.com/jrsoftware/issrc).
 
 Extracting Windows installer executables created by programs other than Inno Setup is out of the scope of this project. Some of these can be unpacked by the following programs:
 

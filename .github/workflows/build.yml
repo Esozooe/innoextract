@@ -1,0 +1,174 @@
+name: Build
+
+on:
+  push:
+    branches: [ master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CMAKE_BUILD_TYPE: Release
+
+jobs:
+
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          build-essential cmake libboost-all-dev liblzma-dev
+
+    - name: Configure
+      run: >
+        cmake -B build
+        -DCMAKE_BUILD_TYPE=${{ env.CMAKE_BUILD_TYPE }}
+        -DBUILD_TESTS=ON
+        -DUSE_STATIC_LIBS=ON
+        -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/dist
+
+    - name: Build
+      run: cmake --build build --parallel $(nproc)
+
+    - name: Test
+      run: ctest --test-dir build --output-on-failure
+
+    - name: Install
+      run: cmake --install build --strip
+
+    - name: Smoke test
+      run: ./dist/bin/innoextract --version
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: innoextract-linux-x86_64
+        path: dist/bin/innoextract
+        if-no-files-found: error
+
+  macos:
+    name: macOS arm64
+    runs-on: macos-14
+    timeout-minutes: 40
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install dependencies
+      env:
+        HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        HOMEBREW_NO_AUTO_UPDATE: 1
+      run: brew install boost xz
+
+    - name: Configure
+      run: >
+        cmake -B build
+        -DCMAKE_BUILD_TYPE=${{ env.CMAKE_BUILD_TYPE }}
+        -DBUILD_TESTS=ON
+        -DCMAKE_PREFIX_PATH=$(brew --prefix)
+
+    - name: Build
+      run: cmake --build build --parallel $(sysctl -n hw.ncpu)
+
+    - name: Test
+      run: ctest --test-dir build --output-on-failure
+
+    - name: Smoke test
+      run: ./build/innoextract --version
+
+    # Statically linking libc++ is not supported on macOS, so this binary
+    # still needs boost and liblzma from Homebrew at run time.
+    - uses: actions/upload-artifact@v4
+      with:
+        name: innoextract-macos-arm64
+        path: build/innoextract
+        if-no-files-found: error
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    timeout-minutes: 40
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          base-devel
+          git
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-cmake
+          mingw-w64-ucrt-x86_64-ninja
+          mingw-w64-ucrt-x86_64-boost
+          mingw-w64-ucrt-x86_64-xz
+
+    - name: Configure
+      run: >
+        cmake -B build -G Ninja
+        -DCMAKE_BUILD_TYPE=${{ env.CMAKE_BUILD_TYPE }}
+        -DBUILD_TESTS=ON
+        -DUSE_STATIC_LIBS=ON
+
+    - name: Build
+      run: cmake --build build
+
+    - name: Test
+      run: ctest --test-dir build --output-on-failure
+
+    - name: Smoke test
+      run: ./build/innoextract.exe --version
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: innoextract-windows-x86_64
+        path: build/innoextract.exe
+        if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ linux, macos, windows ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        path: artifacts
+
+    - name: Package
+      run: |
+        cd artifacts
+        for dir in */; do
+          name="${dir%/}"
+          ( cd "$dir" && zip -r "../${name}.zip" . )
+        done
+        ls -l *.zip
+
+    - uses: softprops/action-gh-release@v2
+      with:
+        files: artifacts/*.zip
+        generate_release_notes: true
