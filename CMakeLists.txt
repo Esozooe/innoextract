@@ -169,13 +169,14 @@ else()
 	set(INNOEXTRACT_HAVE_LZMA 0)
 endif()
 
-find_package(Boost REQUIRED COMPONENTS
-	iostreams
-	filesystem
-	date_time
-	system
-	program_options
-)
+# Boost.System has been header-only since 1.69 and some distributions no longer
+# ship the library or its CMake package, so only ask for it on older versions.
+set(BOOST_COMPONENTS iostreams filesystem date_time program_options)
+find_package(Boost REQUIRED COMPONENTS ${BOOST_COMPONENTS})
+if(Boost_VERSION_STRING VERSION_LESS 1.69.0)
+	list(APPEND BOOST_COMPONENTS system)
+	find_package(Boost REQUIRED COMPONENTS ${BOOST_COMPONENTS})
+endif()
 list(APPEND LIBRARIES ${Boost_LIBRARIES})
 link_directories(${Boost_LIBRARY_DIRS})
 include_directories(SYSTEM ${Boost_INCLUDE_DIR})

@@ -946,7 +946,7 @@ void process_file(const fs::path & installer, const extract_options & o) {
 	
 	if(o.data_version)  {
 		setup::version version;
-		ifs.seekg(offsets.header_offset);
+		ifs.seekg(std::streamoff(offsets.header_offset));
 		version.load(ifs);
 		if(o.silent) {
 			std::cout << version << '\n';
@@ -985,7 +985,7 @@ void process_file(const fs::path & installer, const extract_options & o) {
 	}
 #endif
 	
-	ifs.seekg(offsets.header_offset);
+	ifs.seekg(std::streamoff(offsets.header_offset));
 	setup::info info;
 	try {
 		info.load(ifs, entries, o.codepage);

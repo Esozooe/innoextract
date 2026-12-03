@@ -53,7 +53,7 @@ Windows (MSYS2, UCRT64 environment):
 
 ## Prebuilt binaries
 
-Every push is built for Linux (x86_64), macOS (arm64) and Windows (x86_64) by
+Every push is built for Linux (x86_64), macOS and Windows (x86_64) by
 [GitHub Actions](https://github.com/Esozooe/innoextract/actions/workflows/build.yml).
 The binaries are attached to each workflow run as artifacts, and pushing a `v*`
 tag additionally publishes them as a GitHub release.
